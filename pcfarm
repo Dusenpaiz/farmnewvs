@@ -213,8 +213,8 @@ local function moveToCoin(coin)
     end
 
     local distance = (hrp.Position - coin.Position).Magnitude
-    local speed = 50
-    local time = math.clamp(distance / speed, 0.5, 10)
+    local speed = 20
+    local time = math.clamp(distance / speed, 0.2, 10)
 
     local tween = TweenService:Create(
         hrp,
@@ -336,7 +336,7 @@ local function setupCoinGUI()
         label.TextColor3 = Color3.fromRGB(255,255,0)
         label.TextSize = 16
         label.Font = Enum.Font.SourceSansBold
-        label.Text = "Coins: 0/40 | Total: 0"
+        label.Text = "Coins: 0/50 | Total: 0"
         label.Parent = menuFrame
     end
     return label
@@ -352,10 +352,11 @@ local function hookGameCoinLabel(label)
     end
 
     local coinLabel = mainGui
-        :WaitForChild("Game")
+        :WaitForChild("Lobby")
+        :WaitForChild("Dock")
         :WaitForChild("CoinBags")
         :WaitForChild("Container")
-        :WaitForChild("Coin")
+        :WaitForChild("SnowToken")
         :WaitForChild("CurrencyFrame")
         :WaitForChild("Icon")
         :WaitForChild("Coins")
@@ -371,11 +372,11 @@ local function hookGameCoinLabel(label)
 end
         lastAmount = amount
 
-        label.Text = "Coins: " .. amount .. "/40 | Total: " .. _G.TotalCoinsFarmed
+        label.Text = "Coins: " .. amount .. "/50 | Total: " .. _G.TotalCoinsFarmed
 
-        if amount >= 40 then
+        if amount >= 50 then
             label.TextColor3 = Color3.fromRGB(255,0,0)
-            label.Text = "FULL! ("..amount.."/40) | Total: " .. _G.TotalCoinsFarmed .. " - Resetting..."
+            label.Text = "FULL! ("..amount.."/50) | Total: " .. _G.TotalCoinsFarmed .. " - Resetting..."
             local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
             if humanoid then humanoid.Health = 0 end
         else
@@ -499,12 +500,14 @@ task.spawn(function()
 		local success, label = pcall(function()
 			return LocalPlayer:WaitForChild("PlayerGui")
 				:WaitForChild("CrossPlatform")
-				:WaitForChild("Shop")
-				:WaitForChild("Medium")
+				:WaitForChild("Christmas2026")
+				:WaitForChild("MainEvent")
+				:WaitForChild("Main")
+				:WaitForChild("Gifting")
 				:WaitForChild("Title")
-				:WaitForChild("Coins")
+				:WaitForChild("Tokens")
 				:WaitForChild("Container")
-				:WaitForChild("Amount")
+				:WaitForChild("TextLabel")
 		end)
 
 		if success and label and label.Text then
