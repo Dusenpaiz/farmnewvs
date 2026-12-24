@@ -352,8 +352,7 @@ local function hookGameCoinLabel(label)
     end
 
     local coinLabel = mainGui
-        :WaitForChild("Lobby")
-        :WaitForChild("Dock")
+        :WaitForChild("Game")
         :WaitForChild("CoinBags")
         :WaitForChild("Container")
         :WaitForChild("SnowToken")
