@@ -1,0 +1,630 @@
+-- ====== CLEAN RESTART / QUAN LY PHIEN CHAY ======
+-- Chi them phan quan ly; cac chuc nang farm, GUI, counter va server hop duoc giu lai.
+local NativeTask = task
+local PreviousRuntime = _G.__CustomMenuRuntime
+
+if PreviousRuntime then
+    PreviousRuntime.active = false
+
+    -- Huy cac task duoc tao boi phien truoc
+    for thread in pairs(PreviousRuntime.threads or {}) do
+        pcall(NativeTask.cancel, thread)
+    end
+
+    -- Ngat cac event connection duoc luu boi phien truoc
+    for _, connection in ipairs(PreviousRuntime.connections or {}) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+
+    -- Huy cac tween dang chay hoac da ket thuc
+    for tween in pairs(PreviousRuntime.tweens or {}) do
+        pcall(function()
+            tween:Cancel()
+        end)
+    end
+
+    -- Xoa GUI cu neu van con
+    if PreviousRuntime.gui then
+        pcall(function()
+            PreviousRuntime.gui:Destroy()
+        end)
+    end
+end
+
+-- Don cac GUI cung ten tu cac ban chay cu hon (neu co)
+local CleanupPlayer = game:GetService("Players").LocalPlayer
+if CleanupPlayer then
+    local CleanupPlayerGui = CleanupPlayer:WaitForChild("PlayerGui")
+    for _, oldGui in ipairs(CleanupPlayerGui:GetChildren()) do
+        if oldGui:IsA("ScreenGui") and oldGui.Name == "CustomMenuGUI" then
+            pcall(function()
+                oldGui:Destroy()
+            end)
+        end
+    end
+end
+
+local Runtime = {
+    active = true,
+    threads = {},
+    connections = {},
+    tweens = {},
+    gui = nil
+}
+_G.__CustomMenuRuntime = Runtime
+
+-- Tao task.spawn rieng cho script nay de co the huy task khi chay lai.
+-- task.wait va cac ham task khac van dung ham goc cua Roblox.
+local task = setmetatable({
+    spawn = function(callback, ...)
+        if not Runtime.active then
+            return nil
+        end
+
+        local args = table.pack(...)
+        local thread = NativeTask.spawn(function()
+            if Runtime.active then
+                callback(table.unpack(args, 1, args.n))
+            end
+        end)
+
+        Runtime.threads[thread] = true
+        return thread
+    end
+}, { __index = NativeTask })
+-- ====== END CLEAN RESTART ======
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+
+local LastServer = TeleportService:GetLocalPlayerTeleportData()
+if type(LastServer) ~= "table" then
+    LastServer = {}
+end
+
+local function ServerHop()
+    local PlaceId = game.PlaceId
+    local JobId = game.JobId
+
+    local success, result = pcall(function()
+        return HttpService:JSONDecode(
+            game:HttpGet(
+                "https://games.roblox.com/v1/games/" ..
+                PlaceId ..
+                "/servers/Public?sortOrder=Asc&limit=100"
+            )
+        )
+    end)
+
+    if success and result and result.data then
+        local servers = {}
+
+        for _, server in ipairs(result.data) do
+            if server.playing < server.maxPlayers
+            and server.id ~= JobId
+            and server.id ~= LastServer.id then
+                table.insert(servers, server.id)
+            end
+        end
+
+        if #servers > 0 then
+            local target = servers[math.random(#servers)]
+            TeleportService:TeleportToPlaceInstance(
+                PlaceId,
+                target,
+                LocalPlayer,
+                {id = JobId}
+            )
+        end
+    end
+end
+
+-- ====== MENU GUI ======
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CustomMenuGUI"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Global  -- Cho phep de len GUI khac
+screenGui.DisplayOrder = 9999  -- Uu tien hien thi cao
+screenGui.IgnoreGuiInset = true  -- Khong bi lech boi topbar tren mobile
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+Runtime.gui = screenGui
+
+-- Nut nho mo menu
+local toggleButton = Instance.new("ImageButton")
+toggleButton.Size = UDim2.new(0, 50, 0, 50)
+toggleButton.Position = UDim2.new(0.5, -25, 0.5, -25)
+toggleButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toggleButton.Image = "rbxassetid://98183807650041"
+toggleButton.ImageRectOffset = Vector2.new(0, 0)
+toggleButton.ImageRectSize = Vector2.new(0, 0)
+toggleButton.BackgroundTransparency = 1
+toggleButton.Parent = screenGui
+
+-- Vien tim cho nut nho
+local buttonStroke = Instance.new("UIStroke")
+buttonStroke.Thickness = 3
+buttonStroke.Color = Color3.fromRGB(120, 0, 255)
+buttonStroke.Transparency = 0
+buttonStroke.Parent = toggleButton
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = toggleButton
+
+-- Menu chinh
+local menuFrame = Instance.new("Frame")
+menuFrame.Size = UDim2.new(0, 220, 0, 240)
+menuFrame.Position = UDim2.new(0.5, -110, 0.5, -90)
+menuFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+menuFrame.Visible = true
+menuFrame.Parent = screenGui
+
+local menuCorner = Instance.new("UICorner")
+menuCorner.CornerRadius = UDim.new(0, 12)
+menuCorner.Parent = menuFrame
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Thickness = 2
+UIStroke.Color = Color3.fromRGB(120, 0, 255)
+UIStroke.Parent = menuFrame
+
+-- Tieu de (dung keo menu)
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+title.Text = "Sì Trây"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.TextSize = 16
+title.Font = Enum.Font.SourceSansBold
+title.Parent = menuFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = title
+
+-- Toggle menu
+local open = true
+Runtime.connections[#Runtime.connections + 1] = toggleButton.MouseButton1Click:Connect(function()
+    open = not open
+    menuFrame.Visible = open
+end)
+
+-- Drag nut nho
+local dragging, dragInput, dragStart, startPos
+local function update(input)
+    local delta = input.Position - dragStart
+    toggleButton.Position = UDim2.new(
+        startPos.X.Scale, startPos.X.Offset + delta.X,
+        startPos.Y.Scale, startPos.Y.Offset + delta.Y
+    )
+end
+Runtime.connections[#Runtime.connections + 1] = toggleButton.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = toggleButton.Position
+        Runtime.connections[#Runtime.connections + 1] = input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+Runtime.connections[#Runtime.connections + 1] = toggleButton.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+Runtime.connections[#Runtime.connections + 1] = UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then update(input) end
+end)
+
+-- Drag menu qua tieu de
+local menuDragging, menuDragInput, menuDragStart, menuStartPos
+local function updateMenu(input)
+    local delta = input.Position - menuDragStart
+    menuFrame.Position = UDim2.new(
+        menuStartPos.X.Scale, menuStartPos.X.Offset + delta.X,
+        menuStartPos.Y.Scale, menuStartPos.Y.Offset + delta.Y
+    )
+end
+Runtime.connections[#Runtime.connections + 1] = title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        menuDragging = true
+        menuDragStart = input.Position
+        menuStartPos = menuFrame.Position
+        Runtime.connections[#Runtime.connections + 1] = input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then menuDragging = false end
+        end)
+    end
+end)
+Runtime.connections[#Runtime.connections + 1] = title.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        menuDragInput = input
+    end
+end)
+Runtime.connections[#Runtime.connections + 1] = UserInputService.InputChanged:Connect(function(input)
+    if input == menuDragInput and menuDragging then updateMenu(input) end
+end)
+
+-- ====== FARM (AutoFarm) ======
+local farming = false
+
+local function getCoins()
+    for _, map in pairs(workspace:GetChildren()) do
+        if map:FindFirstChild("CoinContainer") then
+            return map.CoinContainer
+        end
+    end
+end
+
+local function findNearestCoin()
+    local character = LocalPlayer.Character
+    if not character then return nil end
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local container = getCoins()
+    if not container then return nil end
+
+    local nearest, dist = nil, math.huge
+    for _, coin in pairs(container:GetChildren()) do
+        if coin:IsA("BasePart") and coin.Parent and coin:IsDescendantOf(workspace) then
+            local d = (hrp.Position - coin.Position).Magnitude
+            if d < dist then
+                dist = d
+                nearest = coin
+            end
+        end
+    end
+    return nearest
+end
+
+local function moveToCoin(coin)
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp or not coin or not coin.Parent then
+        return
+    end
+
+    local distance = (hrp.Position - coin.Position).Magnitude
+    local speed = 20
+    local time = math.clamp(distance / speed, 0.2, 10)
+
+    local tween = TweenService:Create(
+        hrp,
+        TweenInfo.new(time, Enum.EasingStyle.Linear),
+        {CFrame = coin.CFrame + Vector3.new(0,3,0)}
+    )
+    Runtime.tweens[tween] = true -- Them: luu tween de huy khi chay lai script
+
+    tween:Play()
+
+    while tween.PlaybackState == Enum.PlaybackState.Playing do
+
+        -- Coin bien mat -> huy tween ngay
+        if not coin.Parent then
+            tween:Cancel()
+            return
+        end
+
+        task.wait(0.03)
+    end
+
+    if coin.Parent then
+        coin:Destroy()
+    end
+end
+
+local function autoFarm()
+    while farming do
+        local coin = findNearestCoin()
+        if coin then
+            moveToCoin(coin)
+        else
+            task.wait(0.1)
+        end
+    end
+end
+
+-- ====== Toggle Farm (Switch) ======
+local farmLabel = Instance.new("TextLabel")
+farmLabel.Size = UDim2.new(0.6, 0, 0, 30)
+farmLabel.Position = UDim2.new(0, 10, 0, 60)
+farmLabel.BackgroundTransparency = 1
+farmLabel.Text = "Coin Farm"
+farmLabel.TextColor3 = Color3.fromRGB(220, 220, 220)
+farmLabel.Font = Enum.Font.Gotham
+farmLabel.TextSize = 16
+farmLabel.TextXAlignment = Enum.TextXAlignment.Left
+farmLabel.Parent = menuFrame
+
+local toggleFrame = Instance.new("Frame")
+toggleFrame.Size = UDim2.new(0, 50, 0, 25)
+toggleFrame.Position = UDim2.new(1, -60, 0, 60)
+toggleFrame.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+toggleFrame.Parent = menuFrame
+toggleFrame.BorderSizePixel = 0
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(1, 0)
+corner.Parent = toggleFrame
+
+local knob = Instance.new("Frame")
+knob.Size = UDim2.new(0, 21, 0, 21)
+knob.Position = UDim2.new(0, 2, 0, 2)
+knob.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+knob.Parent = toggleFrame
+knob.BorderSizePixel = 0
+
+local knobCorner = Instance.new("UICorner")
+knobCorner.CornerRadius = UDim.new(1, 0)
+knobCorner.Parent = knob
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Thickness = 1.5
+toggleStroke.Color = Color3.fromRGB(150, 80, 255)
+toggleStroke.Transparency = 0.3
+toggleStroke.Parent = toggleFrame
+
+-- Function doi trang thai toggle
+local function setToggle(state)
+    if state then
+        TweenService:Create(toggleFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundColor3 = Color3.fromRGB(150, 80, 255)}):Play()
+        TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {Position = UDim2.new(1, -23, 0, 2), BackgroundColor3 = Color3.fromRGB(255,255,255)}):Play()
+    else
+        TweenService:Create(toggleFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {BackgroundColor3 = Color3.fromRGB(60, 60, 80)}):Play()
+        TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {Position = UDim2.new(0, 2, 0, 2), BackgroundColor3 = Color3.fromRGB(200,200,200)}):Play()
+    end
+end
+
+-- Click toggle
+Runtime.connections[#Runtime.connections + 1] = toggleFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        farming = not farming
+        setToggle(farming)
+        if farming then
+            task.spawn(autoFarm)
+        end
+    end
+end)
+
+setToggle(true) -- (On)
+farming = true
+task.spawn(autoFarm)
+
+-- ====== Coin Counter GUI (gan vao menuFrame) ======
+_G.TotalCoinsFarmed = _G.TotalCoinsFarmed or 0
+local startCheckTime = tick()
+local startCoinCount = _G.TotalCoinsFarmed
+local lastCoinTime = tick()
+
+local function setupCoinGUI()
+    local label = menuFrame:FindFirstChild("CoinLabel")
+    if not label then
+        label = Instance.new("TextLabel")
+        label.Name = "CoinLabel"
+        label.Size = UDim2.new(1, -20, 0, 30)
+        label.Position = UDim2.new(0, 10, 0, 170)
+        label.BackgroundColor3 = Color3.fromRGB(30,30,30)
+        label.BackgroundTransparency = 0.2
+        label.TextColor3 = Color3.fromRGB(255,255,0)
+        label.TextSize = 16
+        label.Font = Enum.Font.SourceSansBold
+        label.Text = "Coins: 0/50 | Total: 0"
+        label.Parent = menuFrame
+    end
+    return label
+end
+
+local function hookGameCoinLabel(label)
+
+    local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+    local mainGui = playerGui:FindFirstChild("MainGUI")
+
+    if not mainGui then
+        return
+    end
+
+    local coinLabel = mainGui
+        :WaitForChild("Game")
+        :WaitForChild("CoinBags")
+        :WaitForChild("Container")
+        :WaitForChild("SnowToken")
+        :WaitForChild("CurrencyFrame")
+        :WaitForChild("Icon")
+        :WaitForChild("Coins")
+
+    local lastAmount = tonumber(coinLabel.Text) or 0
+
+    local function updateCoins()
+        local amount = tonumber(coinLabel.Text) or 0
+        if amount > lastAmount then
+            _G.TotalCoinsFarmed += (amount - lastAmount)
+            lastCoinTime = tick() -- Reset khi vua nhat duoc coin
+        end
+        lastAmount = amount
+
+        label.Text = "Coins: " .. amount .. "/50 | Total: " .. _G.TotalCoinsFarmed
+
+        if amount >= 50 then
+            label.TextColor3 = Color3.fromRGB(255,0,0)
+            label.Text = "FULL! ("..amount.."/50) | Total: " .. _G.TotalCoinsFarmed .. " - Resetting..."
+            local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if humanoid then humanoid.Health = 0 end
+        else
+            label.TextColor3 = Color3.fromRGB(0,255,0)
+        end
+    end
+
+    updateCoins()
+    Runtime.connections[#Runtime.connections + 1] = coinLabel:GetPropertyChangedSignal("Text"):Connect(updateCoins)
+end
+
+local coinLabelUI = setupCoinGUI()
+
+task.spawn(function()
+    while true do
+        if LocalPlayer.PlayerGui:FindFirstChild("MainGUI") then
+            hookGameCoinLabel(coinLabelUI)
+            break
+        end
+        task.wait(1)
+    end
+end)
+
+-- ====== TIMER GUI ======
+local startTime = tick() -- Ghi thoi diem bat script
+local timerLabel = Instance.new("TextLabel")
+timerLabel.Name = "TimerLabel"
+timerLabel.Size = UDim2.new(1, -20, 0, 30)
+timerLabel.Position = UDim2.new(0, 10, 0, 135)
+timerLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+timerLabel.BackgroundTransparency = 0.2
+timerLabel.TextColor3 = Color3.fromRGB(0, 200, 255)
+timerLabel.TextSize = 16
+timerLabel.Font = Enum.Font.SourceSansBold
+timerLabel.Text = "Time: 00:00:00"
+timerLabel.Parent = menuFrame
+
+-- ====== COIN PER HOUR ======
+local rateLabel = Instance.new("TextLabel")
+rateLabel.Name = "RateLabel"
+rateLabel.Size = UDim2.new(1, -20, 0, 30)
+rateLabel.Position = UDim2.new(0, 10, 0, 100)
+rateLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+rateLabel.BackgroundTransparency = 0.2
+rateLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+rateLabel.TextSize = 16
+rateLabel.Font = Enum.Font.SourceSansBold
+rateLabel.Text = "Rate: 0 / hour"
+rateLabel.Parent = menuFrame
+
+-- Cap nhat toc do trung binh moi giay
+task.spawn(function()
+    while task.wait(1) do
+        local elapsed = tick() - startTime
+        local hours = elapsed / 3600
+        local total = _G.TotalCoinsFarmed or 0
+        local rate = 0
+        if hours > 0 then
+            rate = total / hours
+        end
+        rateLabel.Text = string.format("Rate: %.1f / hour", rate)
+        if rate < 100 then
+            rateLabel.TextColor3 = Color3.fromRGB(255, 200, 0)
+        elseif rate < 500 then
+            rateLabel.TextColor3 = Color3.fromRGB(0, 255, 0)
+        else
+            rateLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
+        end
+    end
+end)
+
+-- Ham cap nhat thoi gian dang HH:MM:SS
+task.spawn(function()
+    while task.wait(1) do
+        local elapsed = tick() - startTime
+        local hours = math.floor(elapsed / 3600)
+        local minutes = math.floor((elapsed % 3600) / 60)
+        local seconds = math.floor(elapsed % 60)
+        timerLabel.Text = string.format("Time: %02d:%02d:%02d", hours, minutes, seconds)
+    end
+end)
+
+Runtime.connections[#Runtime.connections + 1] = LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(1)
+
+    local label = setupCoinGUI()
+
+    task.spawn(function()
+        while true do
+            if LocalPlayer.PlayerGui:FindFirstChild("MainGUI") then
+                hookGameCoinLabel(label)
+                break
+            end
+            task.wait(1)
+        end
+    end)
+end)
+
+-- ====== HIEN THI TONG COIN BAG ======
+local totalCoinLabel = Instance.new("TextLabel")
+totalCoinLabel.Name = "TotalCoinLabel"
+totalCoinLabel.Size = UDim2.new(1, -20, 0, 30)
+totalCoinLabel.Position = UDim2.new(0, 10, 0, 205)
+totalCoinLabel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+totalCoinLabel.BackgroundTransparency = 0.2
+totalCoinLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
+totalCoinLabel.TextSize = 16
+totalCoinLabel.Font = Enum.Font.SourceSansBold
+totalCoinLabel.Text = "Coin Bag: Load..."
+totalCoinLabel.Parent = menuFrame
+
+-- Cap nhat so coin hien thi theo GUI
+task.spawn(function()
+    while task.wait(10) do
+        local success, label = pcall(function()
+            return LocalPlayer:WaitForChild("PlayerGui")
+                :WaitForChild("CrossPlatform")
+                :WaitForChild("Christmas2026")
+                :WaitForChild("MainEvent")
+                :WaitForChild("Main")
+                :WaitForChild("Gifting")
+                :WaitForChild("Title")
+                :WaitForChild("Tokens")
+                :WaitForChild("Container")
+                :WaitForChild("TextLabel")
+        end)
+
+        if success and label and label.Text then
+            totalCoinLabel.Text = "Coin Bag: " .. label.Text
+        else
+            totalCoinLabel.Text = "Coin Bag: ???"
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(5) do
+
+        -- 5 PHUT KHONG NHAT DUOC COIN
+        if tick() - lastCoinTime >= 300 then
+            warn("5 minutes without coin. Server Hop...")
+
+            -- Reset ngay khi kich hoat Hop
+            startCheckTime = tick()
+            startCoinCount = _G.TotalCoinsFarmed
+            lastCoinTime = tick()
+
+            ServerHop()
+        end
+
+        -- KIEM TRA MOI CHU KY 10 PHUT
+        if tick() - startCheckTime >= 600 then
+
+            local gained = _G.TotalCoinsFarmed - startCoinCount
+
+            if gained < 70 then
+                warn("Only "..gained.." coins in 10 minutes. Server Hop...")
+
+                -- Reset ngay khi kich hoat Hop
+                startCheckTime = tick()
+                startCoinCount = _G.TotalCoinsFarmed
+                lastCoinTime = tick()
+
+                ServerHop()
+
+            else
+                -- Du 70 coin -> bat dau chu ky 10 phut moi
+                startCheckTime = tick()
+                startCoinCount = _G.TotalCoinsFarmed
+            end
+        end
+    end
+end)
